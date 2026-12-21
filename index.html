@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pico LED</title>
+<style>
+  body { font-family: sans-serif; background: #111; color: #eee;
+         text-align: center; padding: 2rem 1rem; }
+  button { display: block; width: 80%; max-width: 320px; margin: 1rem auto;
+           padding: 1.2rem; font-size: 1.3rem; border: 0; border-radius: 12px;
+           background: #2a7; color: #fff; }
+  button:disabled { background: #444; color: #888; }
+  #connect { background: #36c; }
+  #status { margin: 1rem; color: #aaa; }
+</style>
+</head>
+<body>
+  <h1>Pico LED</h1>
+  <p id="status">Not connected</p>
+  <button id="connect">Connect</button>
+  <button class="cmd" data-cmd="on" disabled>On</button>
+  <button class="cmd" data-cmd="off" disabled>Off</button>
+  <button class="cmd" data-cmd="blink" disabled>Blink</button>
+
+<script>
+const SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+const RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+let rxChar = null;
+
+const status = document.getElementById("status");
+const cmdButtons = document.querySelectorAll(".cmd");
+
+function setEnabled(on) {
+  cmdButtons.forEach(b => b.disabled = !on);
+}
+
+document.getElementById("connect").onclick = async () => {
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: "PicoLED" }],
+      optionalServices: [SERVICE]
+    });
+    device.addEventListener("gattserverdisconnected", () => {
+      status.textContent = "Disconnected";
+      setEnabled(false);
+    });
+    status.textContent = "Connecting...";
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    rxChar = await service.getCharacteristic(RX);
+    status.textContent = "Connected to " + device.name;
+    setEnabled(true);
+  } catch (err) {
+    status.textContent = "Error: " + err.message;
+  }
+};
+
+cmdButtons.forEach(b => {
+  b.onclick = async () => {
+    try {
+      await rxChar.writeValueWithoutResponse(
+        new TextEncoder().encode(b.dataset.cmd));
+    } catch (err) {
+      status.textContent = "Error: " + err.message;
+    }
+  };
+});
+
+if (!navigator.bluetooth) {
+  status.textContent = "Web Bluetooth isn't supported here. Use Chrome.";
+}
+</script>
+</body>
+</html>
